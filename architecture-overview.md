@@ -61,7 +61,7 @@ This page is the cross-repo map. Each section is one paragraph and a link — de
                                                                        ▼
                                   ┌──────────────────────────────────────────────────┐
                                   │  GCE Voice VM (tee-agent-extensions,              │
-                                  │     g2-standard-4 + NVIDIA T4, on-demand)         │
+                                  │     n1-standard-4 + NVIDIA T4, on-demand)         │
                                   │                                                   │
                                   │   ┌────────┐ ┌──────────────┐ ┌──────────────┐   │
                                   │   │ nginx  │ │ speaches     │ │ omnivoice    │   │
@@ -158,9 +158,7 @@ Two GCE VMs in one project, one region, one zone (`us-central1-a` by default):
 | VM | Machine type | Always on? | What runs on it |
 |---|---|---|---|
 | App VM (`tee-testing-agent` / `superapp-core`) | `e2-standard-2`, CPU | Yes | nginx + orchestrator + tts-service (Docker Compose) · session-manager + claude-code-bot (systemd host) · voice-channel (child of claude-code-bot) · SQLite + filesystem state under `/data/` |
-| Voice VM (`tee-agent-extensions`) | `g2-standard-4` + NVIDIA L4 *or* `n1-standard-4` + NVIDIA T4 | No (scale-to-zero) | speaches + omnivoice + nginx (Docker Compose) |
-
-(The orchestrator audit cites `g2-standard-4 + NVIDIA L4`; the voice-agent audit cites `n1-standard-4 + NVIDIA T4`. The repo currently provisions T4. See [`../voice-agent/docs/runbook.md`](../voice-agent/docs/runbook.md).)
+| Voice VM (`tee-agent-extensions`) | `n1-standard-4` + NVIDIA T4 | No (scale-to-zero) | speaches + omnivoice + nginx (Docker Compose) |
 
 Exposed ports:
 - App VM **80, 443** (nginx, internet-facing).
@@ -194,6 +192,8 @@ Four secrets, four scopes:
 | GitHub creds | session-manager + Claude sessions | `git clone` / `git push` from worktrees. |
 
 Internal HTTP traffic on the App VM (orchestrator ↔ session-manager ↔ voice-channel) is **unauthenticated** because it's localhost-only. Internal traffic between App VM and Voice VM is HTTP + Bearer only — no TLS — because the GCP firewall pins it to the internal network. Full matrix: [`api-contracts.md`](api-contracts.md) § "Auth/secrets matrix".
+
+The Voice VM is always deployed with `--internal-only`; see the security model section in [`../voice-agent/docs/runbook.md`](../voice-agent/docs/runbook.md) for the firewall assumptions and the HTTPS requirement if that flag is ever omitted.
 
 ---
 
