@@ -127,6 +127,14 @@ sudo systemctl restart session-manager.service && sudo systemctl restart claude-
 
 `claude-code-bot.service` restarts the default `claude` tmux session AND its voice-channel child process. Restarting it does not affect any per-user sessions (`session-N` tmux); those are managed by `session-manager` and survive a `claude-code-bot` restart.
 
+To install the `autostart-sessions.service` oneshot unit (required once after adding it to the repo, or after a fresh VM setup):
+
+```bash
+sudo cp /opt/superapp/orchestrator/deploy/app-vm/systemd/autostart-sessions.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable autostart-sessions.service
+```
+
+This unit runs at boot (after `session-manager.service`) and re-activates any sessions that had `autostart=1` at the time of the last shutdown, skipping the `default` session and any already-active sessions.
+
 ---
 
 ## Spot / preemption behavior (Voice VM)

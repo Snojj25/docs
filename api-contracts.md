@@ -207,7 +207,8 @@ A separate `health-check.sh` (system cron) re-activates any session that DB says
 session-manager imports `db.py` via `ORCHESTRATOR_SERVICE_DIR=/opt/superapp/orchestrator/service` on `sys.path` — so if you ship a breaking schema change, both must restart.
 
 Schema highlights:
-- `sessions(id, name, status, working_dir, claude_session_id, voice_port, repo_id, ...)`
+- `sessions(id, name, status, working_dir, claude_session_id, voice_port, repo_id, autostart, ...)`
+  - `autostart` (INTEGER 0/1) is desired-running state, distinct from runtime `status`. `session-manager` sets it on `/activate` and clears it on `/stop`/`/close`; boot crash-cleanup resets `status` but preserves `autostart`. The `autostart-sessions.service` oneshot unit reads it to re-activate sessions after a reboot (skipping `default` and already-active sessions). Both schema writers must keep the column name in sync.
 - `repos(id, slug, url, default_branch, ...)`
 - `conversations(id, session_id, ...)` + `messages(id, conversation_id, ...)`
 - `files(file_id, session_id, path, mime, ...)`
