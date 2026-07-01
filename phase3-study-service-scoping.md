@@ -131,16 +131,21 @@ today** — no gateway change needed for the envelope.
   instead of reading `sessions.json` at all — removing the last base-`state/`
   read. Recommend as a fast-follow, not a blocker.
 
-### 4c. Turn execution
+### 4c. Turn execution (as built)
 ```
 study-service: wrap `<turn session=SID mode=MODE>MSG`  →
-  POST /v1/agent/turn { session_id: <claude session int>, text: <wrapped>,
-                        speak/stream, } (Bearer)
-  ← { text, metadata:{mode,citations,current_concept,session_state}, audio_status, audio_url }
-  → build_envelope(...) → persist transcript → update study_sessions
+  POST /v1/agent/turn { session_id: <claude session int>, text: <wrapped>, speak:false }
+  ← { text, metadata:{mode,citations,current_concept,session_state} }   (text-only)
+  → build_envelope(...) → persist transcript → update study_sessions → TTS locally
 ```
-Study-service no longer calls voice-channel/STT/TTS directly. `STUDY_TTS_STREAMING`
-becomes `stream=true` on the `/v1/agent/turn` submit.
+**Refinement over the original plan:** the gateway is used for the **agent LLM hop
+only** (text in → text + opaque metadata). study-service keeps owning **persistent
+per-turn audio**, so it does **STT** via the gateway's `/v1/audio/transcriptions`
+proxy and **TTS** locally against `tts-service` (whole-WAV + framed streaming,
+moved verbatim). This avoids threading study's on-disk audio through the gateway's
+ephemeral in-memory agent-turn jobs, and lets `study.py` + the audio helpers move
+unchanged. `STUDY_TTS_STREAMING` stays a study-service env (defers TTS to
+`/v1/study/turn/{job}/audio/stream`).
 
 ---
 
