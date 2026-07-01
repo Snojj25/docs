@@ -159,7 +159,7 @@ Two GCE VMs in one project, one region, one zone (`us-central1-a` by default):
 
 | VM | Machine type | Always on? | What runs on it |
 |---|---|---|---|
-| App VM (`tee-testing-agent` / `superapp-core`) | `e2-standard-2`, CPU | Yes | nginx + orchestrator + tts-service (Docker Compose) · session-manager + claude-code-bot (systemd host) · voice-channel (child of claude-code-bot) · SQLite + filesystem state under `/data/` |
+| App VM (`tee-testing-agent` / `superapp-core`) | `e2-standard-2`, CPU | Yes | nginx + orchestrator + tts-service (Docker Compose) · **study-service** (Docker, profile-gated `study`, port 8081 — Phase 3 Studij backend, stood up but not yet cut over) · session-manager + claude-code-bot (systemd host) · voice-channel (child of claude-code-bot) · SQLite + filesystem state under `/data/` |
 | Voice VM (`tee-agent-extensions`) | `n1-standard-4` + NVIDIA T4 | No (scale-to-zero) | speaches + omnivoice + nginx (Docker Compose) |
 
 Exposed ports:
