@@ -4,6 +4,8 @@ The Claude Code Super App turns a car (or any speech-first surface) into a Claud
 
 This page is the cross-repo map. Each section is one paragraph and a link — depth lives in each repo's `docs/`.
 
+> **Where this is heading:** [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) (proposed) reframes the orchestrator as a use-case-agnostic **Agent Gateway** and pulls Studij out into its own repo/service, so new apps plug into the same lower layers without touching the hub.
+
 ---
 
 ## The big picture

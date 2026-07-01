@@ -2,6 +2,8 @@
 
 Every wire contract in the super-app that spans more than one repo. Per-repo internals live in each repo's `docs/api-reference.md`; this page is the **between-the-repos** view. If a contract on this page changes, both the originating and receiving repo's `docs/api-reference.md` must be updated **and so must this file** (see [`/CLAUDE.md`](../CLAUDE.md) § "Cross-repo change protocol").
 
+> **Proposed direction:** [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) proposes slimming the orchestrator into a use-case-agnostic Agent Gateway and moving Studij into its own repo/service. Several contracts below (client → orchestrator study routes, the shared study `state/` dir, the shared `superapp.db`) are what that design would restructure.
+
 ---
 
 ## 1. Client → orchestrator (HTTPS + Bearer)
@@ -14,10 +16,24 @@ Every external client (Android `Claude-Auto`, curl, `make talk`, the web UI) tal
 - `DELETE /v1/voice/conversations/{id}` — cancel/cleanup
 - `GET /v1/voice/health`
 
+**Generic agent turn (use-case-agnostic — the Agent Gateway seam):**
+- `POST /v1/agent/turn` (multipart: `session_id` = a **Claude session id**, exactly one of `audio`/`text`, `speak?`, `voice?`, `speed?`, `language?`, `quality?`) → `202 {job_id}`
+- `GET /v1/agent/turn/{job_id}` — poll: pending/processing/error/completed; completed = `{text, metadata (opaque), audio_status, audio_url?, timings}`. The gateway forwards the message verbatim and passes the agent's `metadata` envelope through **untouched** — no domain logic.
+- `GET|HEAD /v1/agent/turn/{job_id}/audio` — serve the in-memory WAV (`audio/wav`) once `audio_status == "ready"`; `409` while pending/none.
+- **Status:** additive, **not yet nginx-exposed** (localhost/on-VM callers). This is the reusable core the [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) design has apps/`study-service` call instead of the study/voice-specific routes below.
+
 **Text / study:**
 - `POST /v1/text/converse` — JSON in/out
 - `POST /v1/study/sessions` — opens a study turn
 - `GET /v1/study/scope-suggestions`, `GET /v1/study/progress`
+- `POST /v1/study/converse` — voice study turn (multipart: WAV + `session_id`) → `202 {job_id}`
+- `GET /v1/study/converse/{job_id}` — poll: pending/processing/error/completed; completed = turn envelope + `audio_url` + `elapsed_ms`
+- `POST /v1/study/turn` — voice study turn (multipart: WAV + `session_id`); accepts optional `quality` field (`fast|accurate|max`, default = `STT_DEFAULT_TIER`) to select the Whisper model for this request → `202 {job_id}`
+- `GET /v1/study/turn/{job_id}` — poll: same states as above; completed response additionally includes `stt_ms`, `llm_ms`, `tts_ms` (per-stage latencies) and `audio_status` (`none|pending|ready`). Text is decoupled from audio (Phase 3A): the turn completes with the reply text *before* TTS finishes; `audio_url` populates when `audio_status` becomes `ready`.
+- `GET /v1/study/turn/{job_id}/audio/stream` — (Phase 3B, opt-in via `STUDY_TTS_STREAMING=1`) stream the turn's TTS as raw 16-bit LE mono PCM, sentence-by-sentence (headers `X-Sample-Rate`/`X-Channels`/`X-Bits-Per-Sample`); tees the full audio to the WAV file. `409` if text not ready / no audio.
+- `GET /v1/study/sessions/{session_id}` — session metadata + persisted transcript (`turns[]`). Each turn whose saved WAV exists on disk is stamped with a resolved `audio_url` server-side (via `study.attach_audio_urls`), so clients render saved audio on reopen without a per-turn `HEAD` probe; turns with no WAV omit the field.
+- `GET /v1/study/sessions/{session_id}/audio/{turn_id}` — serve saved TTS response WAV (`audio/wav`)
+- `POST /v1/study/sessions/{session_id}/audio/{turn_id}` — retroactive TTS synthesis: synthesize audio for a past turn that has no WAV yet; reads `assistant_text` from the transcript, writes `AUDIO_DIR/study/<session_id>/<turn_id>.wav`; synchronous (~1-3 s), idempotent (returns existing WAV without re-synthesizing), session-state agnostic (works for active and ended sessions; no active Claude session required) → `200 {audio_url, audio_status:"ready"}` / `404` / `422` / `502` / `503`
 
 **Narration loopback (called by tts-service, not directly by external clients):**
 - `POST /v1/narrate` — markdown in, narration text out
@@ -139,7 +155,7 @@ The orchestrator calls the Voice VM directly over the internal GCP network. **No
 
 STT input: any ffmpeg-decodable, up to 50 MB, resampled to 16 kHz mono. TTS output: WAV/FLAC/Opus, 24 kHz mono.
 
-Speech-to-text model is **pinned** by the orchestrator to `Systran/faster-whisper-small`. Full spec: [`../voice-agent/docs/api-reference.md`](../voice-agent/docs/api-reference.md).
+Speech-to-text model is selected per-request by quality tier (`fast` → `Systran/faster-whisper-small`; `accurate` → `deepdml/faster-whisper-large-v3-turbo-ct2`; `max` → `Systran/faster-whisper-large-v3`). Default tier is `STT_DEFAULT_TIER` (default `accurate`). The `fast` and `accurate` models are warmed into VRAM at boot; `max` is on-demand. Full spec: [`../voice-agent/docs/api-reference.md`](../voice-agent/docs/api-reference.md).
 
 > Gotcha: `voice-agent/.env.example` defines `VOICE_API_KEY`, but `voice-agent/src/client.py` reads `API_KEY` and falls back to `"test-key"` if unset. Keep both env names in sync. Cited in [`../voice-agent/docs/runbook.md`](../voice-agent/docs/runbook.md).
 
@@ -231,9 +247,11 @@ Paths the services agree on by convention (all on the App VM, in the orchestrato
 | `/data/sessions/session-<id>/.session-id` | claude SessionStart hook (`scripts/capture-session-id.sh`) | session-manager (read on stop for `--resume`) |
 | `/data/repos/<slug>/` | session-manager (`POST /api/repos/clone`) | session-manager (worktree source), claude |
 | `/data/audio/<conv_id>.wav` | orchestrator (TTS reply persist) | orchestrator (`GET /api/conversations/{id}/audio`), Android playback |
+| `/data/audio/study/<session_id>/<turn_id>.wav` | orchestrator (voice study TTS persist) | orchestrator (`GET /v1/study/sessions/{id}/audio/{turn_id}`); cleaned up with the study session via `_delete_session_artifacts` on prune/explicit-delete |
 | `/data/tts-cache/` | tts-service (narration + audio cache) | tts-service |
 | `/opt/superapp/{orchestrator,voice-channel,TTS-service,claude-code-bot}/` | `setup-vm.sh` clone | per-service |
-| `/opt/superapp/study-assistant/{state,notes}/` | external (manual content) | orchestrator (bind-mounted RO) |
+| `/opt/superapp/study-assistant/notes/` | external (manual content) | orchestrator (bind-mounted **RO**) |
+| `/opt/superapp/study-assistant/state/{concepts,sessions,transcripts}` | orchestrator `study.py` (**RW**) **and** the study agent's `bin/state-cli` (**RW**) | both — **co-owned shared-write state**, see [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) §1.4 |
 | `/opt/superapp/claude-code-bot/.env` | operator (TELEGRAM_BOT_TOKEN) | claude-code-bot.service (`EnvironmentFile`) |
 | (Voice VM) `/data/hf-cache/` | speaches + omnivoice (lazy download) | speaches + omnivoice |
 | (Voice VM) `/data/voices/` | omnivoice (`POST /v1/voices` clones) | omnivoice |
@@ -255,6 +273,11 @@ Vars that more than one service reads. Per-service-only vars are documented in e
 | `TTS_SERVICE_URL` | orchestrator | `http://localhost:8000` | In Compose, name resolves to `http://tts-service:8000`. |
 | `TTS_VOICE`, `TTS_SPEED` | orchestrator (defaults for TTS calls) | `en_GB-cori-high` / `1.0` | tts-service may override via per-request body. |
 | `TTS_BACKEND` | tts-service | `piper` (local), `omnivoice` (prod) | Determines whether Voice VM is called. |
+| `STT_MODEL_FAST` | orchestrator | `Systran/faster-whisper-small` | Whisper model for the `fast` quality tier; warmed at VM boot. |
+| `STT_MODEL_ACCURATE` | orchestrator | `deepdml/faster-whisper-large-v3-turbo-ct2` | Whisper model for the `accurate` quality tier (default); warmed at VM boot. |
+| `STT_MODEL_MAX` | orchestrator | `Systran/faster-whisper-large-v3` | Whisper model for the `max` quality tier; on-demand only (not warmed at boot). |
+| `STT_DEFAULT_TIER` | orchestrator | `accurate` | Default STT tier when caller omits `quality`; `fast \| accurate \| max`. |
+| `STT_LANGUAGE_DEFAULT` | orchestrator | `sl` | Default language hint forwarded to Whisper; `""` or `auto` = auto-detect. |
 | `ORCHESTRATOR_URL` | tts-service | required for narration loopback | Missing from TTS-service `.env.example` — stale. |
 | `OMNIVOICE_BASE_URL`, `OMNIVOICE_API_KEY` | tts-service | (per `.env`) | Should equal `http://${VOICE_VM_INTERNAL_IP}:8000` and `${VOICE_API_KEY}`. |
 | `DB_PATH` | orchestrator, session-manager | `/data/sqlite/superapp.db` | Same DB, two writers. |
