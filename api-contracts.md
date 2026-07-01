@@ -253,7 +253,8 @@ Paths the services agree on by convention (all on the App VM, in the orchestrato
 | `/data/tts-cache/` | tts-service (narration + audio cache) | tts-service |
 | `/opt/superapp/{orchestrator,voice-channel,TTS-service,claude-code-bot}/` | `setup-vm.sh` clone | per-service |
 | `/opt/superapp/study-assistant/notes/` | external (manual content) | orchestrator (bind-mounted **RO**) |
-| `/opt/superapp/study-assistant/state/{concepts,sessions,transcripts}` | orchestrator `study.py` (**RW**) **and** the study agent's `bin/state-cli` (**RW**) | both — **co-owned shared-write state**, see [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) §1.4 |
+| `/opt/superapp/study-assistant/state/transcripts/` | orchestrator `study.py` (**RW**, exclusive; not git-tracked) | orchestrator | study-turn transcripts — the agent never touches these |
+| `/opt/superapp/study-assistant/state/{concepts,sessions}.json` | **agent** `state-cli` writes its **per-session worktree** copy (git-tracked); orchestrator reads the **base** copy for progress (+ prune-removes `sessions.json` entries) | both, but **different dirs — NOT shared-write** | Corrects an earlier "co-owned" note; see [`phase3-study-service-scoping.md`](phase3-study-service-scoping.md) §1 |
 | `/opt/superapp/claude-code-bot/.env` | operator (TELEGRAM_BOT_TOKEN) | claude-code-bot.service (`EnvironmentFile`) |
 | (Voice VM) `/data/hf-cache/` | speaches + omnivoice (lazy download) | speaches + omnivoice |
 | (Voice VM) `/data/voices/` | omnivoice (`POST /v1/voices` clones) | omnivoice |

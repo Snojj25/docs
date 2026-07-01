@@ -97,6 +97,14 @@ to it.
 
 ### 1.4 The hard part: shared-filesystem state
 
+> **Correction (Phase 3 scoping, 2026-07-01):** the shared-write picture below
+> turned out to be inaccurate. At runtime `state-cli` writes the agent's
+> **per-session worktree** copy of `concepts.json`/`sessions.json` (git-tracked),
+> while `study.py` writes the **base** checkout — *different directories* — and
+> `transcripts/` is orchestrator-exclusive. There is no shared-write file. See
+> [`phase3-study-service-scoping.md`](phase3-study-service-scoping.md) §1 for the
+> verified map; the original text below is kept for history.
+
 `study.py` and the study **agent** both read/write the same directory:
 
 ```
@@ -275,9 +283,12 @@ the Phase-1 primitive. Add the `profile` field to sessions in session-manager;
 > **Phase 3** (extract `study-service`) can now begin.
 
 **Phase 3 — stand up `study-service` (new repo).** Move `study.py`, `/v1/study/*`,
-`/v1/ingest/*` into it. It calls `/v1/agent/turn`. Resolve the state boundary
-(§5). Point nginx `/v1/study/*` and the Studij PWA at study-service. Orchestrator
-still carries the old routes as fallback until parity is proven.
+`/v1/ingest/*` into it. It calls `/v1/agent/turn`. Point nginx `/v1/study/*` and
+the Studij PWA at study-service. Orchestrator still carries the old routes as
+fallback until parity is proven. **Scoped in detail** —
+[`phase3-study-service-scoping.md`](phase3-study-service-scoping.md): what moves,
+the (lighter-than-feared) state boundary, the DB migration, nginx re-point, and a
+reversible cutover plan.
 
 **Phase 4 — delete study from the orchestrator.** Remove `study.py`, the
 `/v1/study/*` + `/v1/ingest/*` routes, and the `study_sessions` schema from the
