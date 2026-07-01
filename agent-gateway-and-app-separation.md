@@ -252,17 +252,26 @@ pipeline merge. Treat Phase 1 as cleanup, not the main event.
 the Phase-1 primitive. Add the `profile` field to sessions in session-manager;
 "study" becomes the first profile; drop the hardcoded repo-name lookup.
 
-> **Status (2026-07-01): endpoint landed, additive & non-breaking.**
+> **Status (2026-07-01): endpoint + profile abstraction landed, additive & non-breaking.**
 > `POST /v1/agent/turn` + `GET /v1/agent/turn/{job_id}` + `GET|HEAD
 > /v1/agent/turn/{job_id}/audio` are implemented in `service/main.py`
-> (`AgentTurnJob`, `_run_agent_turn_pipeline`) with 12 new tests; full suite
-> 262 green. It targets any active Claude session, forwards the message verbatim,
-> and passes `metadata` through opaquely — no domain logic. **Still pending in
-> Phase 2:** (a) the **agent-profile** abstraction in session-manager (still using
-> the hardcoded `get_repo_by_name(…, "study-assistant")` lookup); (b) **nginx
-> exposure** + auth for external callers; (c) optional **sentence-streaming**
-> audio sub-route (mirroring `/v1/study/turn/{id}/audio/stream`). Audio is
-> currently whole-WAV, held in-memory per job like `/v1/voice/converse`.
+> (`AgentTurnJob`, `_run_agent_turn_pipeline`). It targets any active Claude
+> session, forwards the message verbatim, and passes `metadata` through opaquely.
+>
+> **Agent profiles landed too:** a `profile` column on `sessions` (nullable,
+> additive migration); a registry in `service/profiles.py` (built-ins +
+> `PROFILES_CONFIG` overlay); session-manager `POST /sessions` accepts `profile`,
+> validates it, and auto-links its repo; the orchestrator's study lookup now finds
+> the session **by profile** (with a legacy repo-link fallback that backfills the
+> marker), retiring the hardcoded `get_repo_by_name(…, "study-assistant")` path;
+> and `/v1/agent/turn` fills unset voice/language/tier from the session's profile.
+> "study-assistant" is the first profile. Full suite **278 green** (16 new tests).
+>
+> **Still pending in Phase 2:** (a) **nginx exposure** + auth for external callers
+> of `/v1/agent/turn`; (b) optional **sentence-streaming** audio sub-route
+> (mirroring `/v1/study/turn/{id}/audio/stream`) — audio is currently whole-WAV,
+> held in-memory per job like `/v1/voice/converse`. Then **Phase 3** (extract
+> `study-service`) can begin.
 
 **Phase 3 — stand up `study-service` (new repo).** Move `study.py`, `/v1/study/*`,
 `/v1/ingest/*` into it. It calls `/v1/agent/turn`. Resolve the state boundary

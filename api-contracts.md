@@ -97,7 +97,7 @@ session-manager is a FastAPI host process on `http://host.docker.internal:9001` 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/sessions` | list all sessions |
-| POST | `/api/sessions` | create new session (DB row + optional worktree) |
+| POST | `/api/sessions` | create new session (DB row + optional worktree). Body `{name, repo_id?, working_dir?, profile?}`; a known `profile` (`orchestrator/service/profiles.py`) auto-links its repo when `repo_id` is omitted and is persisted on `sessions.profile` |
 | GET | `/api/sessions/{id}` | one session |
 | DELETE | `/api/sessions/{id}` | stop + delete worktree + remove row |
 | POST | `/api/sessions/{id}/activate` | spawn tmux + claude (serialized by `_activate_lock`, 429 if cap exceeded) |
@@ -223,8 +223,9 @@ A separate `health-check.sh` (system cron) re-activates any session that DB says
 session-manager imports `db.py` via `ORCHESTRATOR_SERVICE_DIR=/opt/superapp/orchestrator/service` on `sys.path` — so if you ship a breaking schema change, both must restart.
 
 Schema highlights:
-- `sessions(id, name, status, working_dir, claude_session_id, voice_port, repo_id, autostart, ...)`
+- `sessions(id, name, status, working_dir, claude_session_id, voice_port, repo_id, autostart, profile, ...)`
   - `autostart` (INTEGER 0/1) is desired-running state, distinct from runtime `status`. `session-manager` sets it on `/activate` and clears it on `/stop`/`/close`; boot crash-cleanup resets `status` but preserves `autostart`. The `autostart-sessions.service` oneshot unit reads it to re-activate sessions after a reboot (skipping `default` and already-active sessions). Both schema writers must keep the column name in sync.
+  - `profile` (TEXT, nullable) is the agent-profile id (see `orchestrator/service/profiles.py`); NULL = a generic session. `session-manager` sets it at creation (validating against the registry and auto-linking the profile's repo); the orchestrator's study lookup reads it (and backfills `study-assistant` on legacy repo-linked sessions), and `/v1/agent/turn` reads it for voice/language/tier defaults. Additive + nullable, so pre-profile rows and old code are unaffected.
 - `repos(id, slug, url, default_branch, ...)`
 - `conversations(id, session_id, ...)` + `messages(id, conversation_id, ...)`
 - `files(file_id, session_id, path, mime, ...)`
@@ -285,6 +286,7 @@ Vars that more than one service reads. Per-service-only vars are documented in e
 | `VOICE_CHANNEL_DIR` | session-manager (passes to claude), claude-code-bot | `/opt/superapp/voice-channel` | |
 | `ENABLE_WORKTREES` | session-manager | `1` | Set `0` for legacy single-tree mode. |
 | `MAX_ACTIVE_SESSIONS` | session-manager | `3` | Across all users. |
+| `PROFILES_CONFIG` | orchestrator, session-manager | unset | Optional path to a JSON file of agent profiles, merged over `service/profiles.py` built-ins. Lets ops add an app profile without a code change. |
 | `VOICE_PORT_MIN`, `VOICE_PORT_MAX` | session-manager | `9100`, `9199` | Per-session voice-channel allocation range. |
 | `TELEGRAM_BOT_TOKEN` | claude-code-bot only | required | Lives in `/opt/superapp/claude-code-bot/.env`. |
 | `GCP_PROJECT`, `GCP_ZONE`, `APP_VM_NAME`, `VOICE_VM_NAME`, `VOICE_VM_INTERNAL_IP`, `APP_VM_EXTERNAL_IP`, `GCP_SERVICE_ACCOUNT` | orchestrator Makefile + scripts | per `.env.example` | Top-level Makefile also reads `PROJECT`, `APP_VM_NAME`. |
