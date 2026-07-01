@@ -267,11 +267,12 @@ the Phase-1 primitive. Add the `profile` field to sessions in session-manager;
 > and `/v1/agent/turn` fills unset voice/language/tier from the session's profile.
 > "study-assistant" is the first profile. Full suite **278 green** (16 new tests).
 >
-> **Still pending in Phase 2:** (a) **nginx exposure** + auth for external callers
-> of `/v1/agent/turn`; (b) optional **sentence-streaming** audio sub-route
-> (mirroring `/v1/study/turn/{id}/audio/stream`) — audio is currently whole-WAV,
-> held in-memory per job like `/v1/voice/converse`. Then **Phase 3** (extract
-> `study-service`) can begin.
+> **Phase 2 complete (2026-07-01, later):** nginx now exposes `/v1/agent/*`
+> (Bearer-only, `proxy_buffering off` for streaming), and a **sentence-streaming**
+> sub-route `GET /v1/agent/turn/{job_id}/audio/stream` mirrors the study one via a
+> shared `_tts_stream_response` helper (the study endpoint was refactored onto it).
+> A per-request `stream=true` on submit defers inline TTS. Full suite **282 green**.
+> **Phase 3** (extract `study-service`) can now begin.
 
 **Phase 3 — stand up `study-service` (new repo).** Move `study.py`, `/v1/study/*`,
 `/v1/ingest/*` into it. It calls `/v1/agent/turn`. Resolve the state boundary

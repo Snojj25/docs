@@ -17,10 +17,11 @@ Every external client (Android `Claude-Auto`, curl, `make talk`, the web UI) tal
 - `GET /v1/voice/health`
 
 **Generic agent turn (use-case-agnostic — the Agent Gateway seam):**
-- `POST /v1/agent/turn` (multipart: `session_id` = a **Claude session id**, exactly one of `audio`/`text`, `speak?`, `voice?`, `speed?`, `language?`, `quality?`) → `202 {job_id}`
+- `POST /v1/agent/turn` (multipart: `session_id` = a **Claude session id**, exactly one of `audio`/`text`, `speak?`, `stream?`, `voice?`, `speed?`, `language?`, `quality?`) → `202 {job_id}`. Unset `voice`/`language`/`quality` default from the session's agent profile (`sessions.profile`).
 - `GET /v1/agent/turn/{job_id}` — poll: pending/processing/error/completed; completed = `{text, metadata (opaque), audio_status, audio_url?, timings}`. The gateway forwards the message verbatim and passes the agent's `metadata` envelope through **untouched** — no domain logic.
 - `GET|HEAD /v1/agent/turn/{job_id}/audio` — serve the in-memory WAV (`audio/wav`) once `audio_status == "ready"`; `409` while pending/none.
-- **Status:** additive, **not yet nginx-exposed** (localhost/on-VM callers). This is the reusable core the [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) design has apps/`study-service` call instead of the study/voice-specific routes below.
+- `GET /v1/agent/turn/{job_id}/audio/stream` — stream the reply's TTS as raw PCM sentence-by-sentence (paired with `stream=true` on submit); tees the WAV back into the job so `/audio` serves it afterward.
+- **Auth/exposure:** nginx `/v1/agent/*`, **Bearer only** (API clients / domain services like a future `study-service`, not the token-less browser PWA). This is the reusable core the [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) design has apps/`study-service` call instead of the study/voice-specific routes below.
 
 **Text / study:**
 - `POST /v1/text/converse` — JSON in/out
