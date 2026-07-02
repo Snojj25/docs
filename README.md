@@ -23,6 +23,15 @@ The root [`/README.md`](../README.md) has the elevator pitch and the repo map. T
 | `TTS-service/` | Markdown narration engine on the App VM. Markdown in, spoken-narration WAV out. Two backends (Piper CPU local, OmniVoice GPU prod). SQLite 2-layer cache. WebSocket Web UI + Rust CLI. | [architecture](../TTS-service/docs/architecture.md) · [api-reference](../TTS-service/docs/api-reference.md) · [runbook](../TTS-service/docs/runbook.md) |
 | `Claude-Auto/` | Android Auto Kotlin app — the car-side voice client. Also a phone-side UI for managing sessions, repos, files, voices. Talks only to the orchestrator. | [architecture](../Claude-Auto/docs/architecture.md) · [runbook](../Claude-Auto/docs/runbook.md) |
 | `claude-code-bot/` | Persistent Claude Code agent driven by Telegram (and voice). Markdown skills (PR review, issue triage, code-gen, CI monitoring). No bot framework — Telegram is a Claude Code channel plugin. Owns the agent identity (CLAUDE.md/hooks/skills); session-manager owns the process. | [architecture](../claude-code-bot/docs/architecture.md) · [api-reference](../claude-code-bot/docs/api-reference.md) · [runbook](../claude-code-bot/docs/runbook.md) |
+| `study-assistant/` | The Studij study agent: notes + `.claude/skills/` (Socratic Slovenian law tutor) + the Studij PWA frontend. Per-session git worktrees are cut from this checkout; its `state/` holds FSRS concept data. | [README](../study-assistant/README.md) |
+| `study-service/` | Studij backend, extracted from the orchestrator (Phase 3). Owns `/v1/study/*` + `/v1/ingest/*`; calls the gateway's `/v1/agent/turn`. Built + tested, **not yet cut over** (nginx still routes study to the orchestrator). | [README](../study-service/README.md) |
+
+## Design in progress
+
+The backend is being reshaped into a use-case-agnostic **Agent Gateway** so new apps plug in as a *profile* rather than a code change:
+
+- **[Agent Gateway + app separation](agent-gateway-and-app-separation.md)** — the target architecture, the `/v1/agent/turn` contract, agent profiles, and the migration plan. Phases 0–2 landed; Phase 3 (study-service) is built but not cut over.
+- **[Phase 3 study-service scoping](phase3-study-service-scoping.md)** — the extraction: what moves, the state/DB boundaries, and the reversible cutover.
 
 ## Cross-repo rules
 

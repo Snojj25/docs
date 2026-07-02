@@ -4,29 +4,33 @@ You just cloned `claude-superapp/`. This page orients you. For deeper material, 
 
 ## What you cloned
 
-A monorepo-of-repos. `claude-superapp/` is a parent directory that contains six independent Git repos. Each repo has its own `README.md`, `CLAUDE.md`, and `docs/` directory. There is no top-level package, no top-level lockfile — only a top-level `Makefile` that wraps a few `gcloud` commands and a `setup-vm.sh` that bootstraps the App VM.
+A monorepo-of-repos. `claude-superapp/` is a parent directory that contains eight independent Git repos. Each repo has its own `README.md`, `CLAUDE.md`, and `docs/` directory. There is no top-level package, no top-level lockfile — only a top-level `Makefile` that wraps a few `gcloud` commands and a `setup-vm.sh` that bootstraps the App VM.
 
 ```
 claude-superapp/
 ├── Makefile, setup-vm.sh        ← top-level deploy shims
 ├── README.md, CLAUDE.md         ← portal + cross-repo rules
 ├── docs/                        ← THIS DIRECTORY — cross-cutting docs only
-├── orchestrator/                ← HTTP hub + session-manager + SQLite
+├── orchestrator/                ← HTTP hub / Agent Gateway + session-manager + SQLite
 ├── voice-channel/               ← MCP bridge (Bun/TS, host process)
 ├── voice-agent/                 ← Whisper STT + OmniVoice TTS (GPU VM)
 ├── TTS-service/                 ← markdown narration (App VM container)
 ├── Claude-Auto/                 ← Android Auto + phone UI (Kotlin)
-└── claude-code-bot/             ← Telegram-driven agent (skills + CLAUDE.md)
+├── claude-code-bot/             ← Telegram-driven agent (skills + CLAUDE.md)
+├── study-assistant/             ← Studij study agent (notes + skills) + PWA frontend
+└── study-service/               ← Studij backend (Phase 3, built; not yet cut over)
 ```
 
 ## What each repo does, in one sentence
 
-- **orchestrator** — every external client talks to this. Routes voice/text to a tmux'd Claude Code session.
+- **orchestrator** — every external client talks to this. Routes voice/text to a tmux'd Claude Code session; now also exposes the use-case-agnostic Agent Gateway (`/v1/agent/turn`).
 - **voice-channel** — sits between the orchestrator (HTTP) and Claude Code (MCP stdio). One Bun process, two transports.
 - **voice-agent** — the GPU VM. Whisper for STT, OmniVoice for TTS.
 - **TTS-service** — pastes a markdown doc, gets a podcast-style narration. Container on the App VM.
 - **Claude-Auto** — the Android app that runs in the car. The whole reason this thing exists.
 - **claude-code-bot** — `claude` running 24/7 in tmux, reading Telegram, doing PR reviews and CI checks.
+- **study-assistant** — the Studij tutor agent (notes + Socratic skills) + the Studij PWA. Study sessions run in worktrees cut from here.
+- **study-service** — the Studij backend (`/v1/study/*` + `/v1/ingest/*`), extracted from the orchestrator; calls the gateway to reach the agent. Built, not yet cut over.
 
 ## Where to start, by role
 

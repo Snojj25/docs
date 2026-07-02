@@ -11,7 +11,7 @@ This document is the cross-cutting deploy guide. It does not duplicate per-repo 
 - A GCP project with billing enabled. Default project name used throughout this repo: `flare-network-sandbox`. Override via `PROJECT=` in the top-level `Makefile` or in your repo `.env`s.
 - `gcloud` CLI authenticated as a user with `Compute Admin`, `Service Account User`, and IAM permission to create instance metadata.
 - Region/zone: default is `us-central1` / `us-central1-a`. Override via `GCP_REGION` / `GCP_ZONE`.
-- A GCS or local copy of GitHub deploy keys for the six repos (so the App VM can `git pull` them). The exact mechanism is in [`../orchestrator/docs/runbook.md`](../orchestrator/docs/runbook.md) § "First-time setup".
+- A GCS or local copy of GitHub deploy keys for the eight repos (so the App VM can `git pull` them). The exact mechanism is in [`../orchestrator/docs/runbook.md`](../orchestrator/docs/runbook.md) § "First-time setup".
 - Optional: a Telegram bot token for `claude-code-bot` (create via `@BotFather`).
 
 ---
@@ -28,7 +28,7 @@ From the **top-level** `claude-superapp/` directory:
 make setup
 ```
 
-This `scp`s `setup-vm.sh` to the App VM (creating it implicitly via gcloud if missing) and runs it. The script clones the six repos under `/opt/superapp/`, installs Docker + Bun + tmux + Python venvs, installs the systemd unit files from `orchestrator/deploy/app-vm/systemd/`, and creates the `/data/` directory tree.
+This `scp`s `setup-vm.sh` to the App VM (creating it implicitly via gcloud if missing) and runs it. The script clones the eight repos under `/opt/superapp/`, installs Docker + Bun + tmux + Python venvs, installs the systemd unit files from `orchestrator/deploy/app-vm/systemd/`, and creates the `/data/` directory tree.
 
 Then, from `orchestrator/`:
 
@@ -105,6 +105,8 @@ All from `orchestrator/` unless noted:
 | Update voice-channel code (host) | `make deploy-voice-channel` |
 | Rebuild nginx with new config | `make deploy-nginx` |
 | Redeploy claude-code-bot | `make deploy-bot` |
+| Pull study-assistant (agent notes/skills; new session needed) | `make deploy-study-assistant` |
+| Redeploy study-service (profile-gated; no-op until cloned) | `make deploy-study-service` |
 | Tail App VM container logs | `make logs-app` |
 | Tail Voice VM container logs | `make logs-voice` |
 | SSH to App VM | `make ssh-app` (or top-level `make ssh`) |
@@ -134,6 +136,17 @@ sudo cp /opt/superapp/orchestrator/deploy/app-vm/systemd/autostart-sessions.serv
 ```
 
 This unit runs at boot (after `session-manager.service`) and re-activates any sessions that had `autostart=1` at the time of the last shutdown, skipping the `default` session and any already-active sessions.
+
+---
+
+## Studij / study-service cutover (Phase 3)
+
+The Studij backend has been extracted into the `study-service` repo/container, but is **not yet cut over** — the orchestrator still serves `/v1/study/*` + `/v1/ingest/*` today, and `study-service` is a **profile-gated** compose service (`profiles: ["study"]`) that a plain `make deploy` ignores. Bringing it live is a deliberate, reversible sequence (full detail: [`../orchestrator/docs/runbook.md`](../orchestrator/docs/runbook.md) § "Deployment" and [`phase3-study-service-scoping.md`](phase3-study-service-scoping.md) §7):
+
+1. Ensure the repo is cloned on the VM (`make setup` after the `ClaudeCodeMaxxing/study-service` remote exists), then `cd orchestrator && make deploy-study-service` builds/starts the container on `:8081`.
+2. `python3 /opt/superapp/orchestrator/scripts/migrate-study-sessions.py` on the VM copies `study_sessions` rows (`superapp.db → study.db`) and transcript files.
+3. Verify `study-service` on `:8081`, then flip nginx: `git apply nginx/study-cutover.patch && make deploy-nginx` (routes study/ingest → study-service). **Rollback:** `git checkout -- nginx/nginx.conf && make deploy-nginx`.
+4. After a soak, delete the study code from the orchestrator (Phase 4).
 
 ---
 
