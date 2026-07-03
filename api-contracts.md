@@ -315,6 +315,57 @@ For exhaustive per-service env documentation, see each repo's `docs/runbook.md`.
 
 ---
 
+## 13. Meeting assistant contracts (`meeting-service` + `meeting-assistant`)
+
+> **Status: built, NOT yet wired.** Both repos are complete and tested; the
+> orchestrator-side glue (nginx `location /v1/meeting/`, compose service, engine
+> profile) is documented but **not applied** — it edits protected deploy configs
+> and awaits owner approval. See [`../meeting-service/README.md`](../meeting-service/README.md)
+> § "Deploying into the super-app".
+
+**13a. Web/PWA client → meeting-service** (HTTPS + Bearer, same-origin `/v1/meeting/*`).
+Same pattern as Studij → study-service: the browser calls same-origin `/v1/*`; a
+proxy (nginx prod) injects the Bearer. Routes are listed in
+[`../meeting-service/README.md`](../meeting-service/README.md) § "HTTP API".
+Unified turn: `POST /v1/meeting/turn` (multipart `audio`|`text`) → **202 job_id**
+→ poll `GET /v1/meeting/turn/{job_id}`. Plus session CRUD, the `/v1/meeting/actions`
+ledger, and `/v1/meeting/accounts`.
+
+**13b. meeting-service → Agent Gateway** (HTTP + Bearer, localhost). Identical to
+the study-service → gateway contract (§1 `/v1/agent/turn`):
+- `GET /api/sessions` — find the active session with `profile == "meeting-assistant"`.
+- `POST /v1/agent/turn` `{session_id, text, speak:"false"}` → **202 job_id**, poll
+  `GET /v1/agent/turn/{job_id}` → `{status, text, metadata}`. Text-only;
+  meeting-service does its own TTS against tts-service (§4).
+- `POST /v1/audio/transcriptions` — STT for audio turns (Voice-VM proxy).
+
+**13c. meeting-assistant agent → meeting-service, via the `meeting/v1` envelope.**
+The agent replies through the voice-channel `voice_reply` MCP tool with text + an
+**opaque** metadata blob. The gateway passes it through untouched (§1 rule:
+`metadata` is opaque); meeting-service is the sole interpreter. Fields:
+
+```
+intent: brief|capture|actions|draft|recall|other · account · note_ref
+actions_created[]{title,due,target} · drafts_created[]{to,subject,draft_id}
+events_created[]{title,when,attendees} · pending_confirmation[] · session_state: active|ended
+```
+
+meeting-service records `actions_created`/`drafts_created`/`events_created` into
+its `actions` ledger (kinds task/draft/event) and stamps `account` onto the
+session. This is a contract **between two repos** — change it in
+[`../meeting-assistant/CLAUDE.md`](../meeting-assistant/CLAUDE.md) (emitter),
+`meeting-service/server/meeting.py` (interpreter), and here, in the same change.
+
+**13d. New engine profile** `meeting-assistant` (repo `meeting-assistant`,
+`stt_language: en`). A new use-case = a new profile, per §2.2 of the gateway
+design. meeting-service targets sessions by this profile (`MEETING_PROFILE`).
+
+**13e. meeting-service store.** Own SQLite `meeting.db` (`MEETING_DB_PATH`),
+tables `meeting_sessions` + `actions` — never the shared `superapp.db` (cf. §9).
+Transcripts under `MEETING_DATA_DIR`, audio under `AUDIO_DIR/meeting/`.
+
+---
+
 ## When to update this file
 
 This file documents **only contracts that cross repo boundaries.** Update it when:
