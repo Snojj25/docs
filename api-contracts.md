@@ -345,16 +345,19 @@ The agent replies through the voice-channel `voice_reply` MCP tool with text + a
 `metadata` is opaque); meeting-service is the sole interpreter. Fields:
 
 ```
-intent: brief|capture|actions|draft|recall|other · account · note_ref
-actions_created[]{title,due,target} · drafts_created[]{to,subject,draft_id}
+intent: brief|capture|actions|draft|recall|other · account · note (markdown, capture turns)
+actions_created[]{title,due,target} · drafts_created[]{to,subject,body}
 events_created[]{title,when,attendees} · pending_confirmation[] · session_state: active|ended
 ```
 
-meeting-service records `actions_created`/`drafts_created`/`events_created` into
-its `actions` ledger (kinds task/draft/event) and stamps `account` onto the
-session. This is a contract **between two repos** — change it in
-[`../meeting-assistant/CLAUDE.md`](../meeting-assistant/CLAUDE.md) (emitter),
-`meeting-service/server/meeting.py` (interpreter), and here, in the same change.
+meeting-service files `note` in its **own** account-notes KB (v1 is self-contained
+— no Google Drive), records `actions_created`/`drafts_created`/`events_created` into
+its `actions` ledger (kinds task/draft/event; draft `body` → `mailto:` in the
+client), and stamps `account` onto the session. It also injects a `<context>`
+digest (accounts + recent notes + open follow-ups) **before** each turn so the
+agent grounds brief/recall with no tools. This is a contract **between two repos**
+— change it in [`../meeting-assistant/CLAUDE.md`](../meeting-assistant/CLAUDE.md)
+(emitter), `meeting-service/server/meeting.py` (interpreter), and here, together.
 
 **13d. New engine profile** `meeting-assistant` (repo `meeting-assistant`,
 `stt_language: en`). A new use-case = a new profile, per §2.2 of the gateway
