@@ -110,6 +110,7 @@ session-manager is a FastAPI host process on `http://host.docker.internal:9001` 
 | POST | `/api/repos/{id}/{fetch,pull}` | sync |
 | GET | `/api/repos/{id}/branches` | list branches |
 | DELETE | `/api/repos/{id}` | delete (refuses if any session linked) |
+| POST | `/v1/generate` | one-shot `claude -p` (Claude subscription) → `{text}`; body `{prompt, system?, model?}`. Backs the orchestrator's public `/v1/generate` (§14) |
 
 See [`../orchestrator/docs/api-reference.md`](../orchestrator/docs/api-reference.md) § "Session-manager API".
 
@@ -331,6 +332,14 @@ Unified turn: `POST /v1/meeting/turn` (multipart `audio`|`text`) → **202 job_i
 → poll `GET /v1/meeting/turn/{job_id}`. Plus session CRUD, the `/v1/meeting/actions`
 ledger, and `/v1/meeting/accounts`.
 
+**v1.1 identity:** the client first signs in via **Sign in with Google**
+(login-only) — `POST /v1/meeting/auth/google` with a Google ID token sets an
+HMAC-signed **session cookie**; `/v1/meeting/auth/me` + `/logout` manage it. All
+`/v1/meeting/*` data routes then require that cookie and are **scoped per user**.
+With app-level login, nginx should drop its shared Basic gate on `/ui` +
+`/v1/meeting/` (the service is the gate). Operator sets `GOOGLE_CLIENT_ID` +
+`SESSION_SECRET`; end users configure nothing.
+
 **13b. meeting-service → Agent Gateway** (HTTP + Bearer, localhost). Identical to
 the study-service → gateway contract (§1 `/v1/agent/turn`):
 - `GET /api/sessions` — find the active session with `profile == "meeting-assistant"`.
@@ -366,6 +375,27 @@ design. meeting-service targets sessions by this profile (`MEETING_PROFILE`).
 **13e. meeting-service store.** Own SQLite `meeting.db` (`MEETING_DB_PATH`),
 tables `meeting_sessions` + `actions` — never the shared `superapp.db` (cf. §9).
 Transcripts under `MEETING_DATA_DIR`, audio under `AUDIO_DIR/meeting/`.
+
+---
+
+## 14. muse (song app) ↔ orchestrator (subscription-backed lyrics)
+
+Muse's backend writes acestep song **lyrics + captions** with Claude. With
+`MUSE_LYRICIST=orchestrator` it calls the orchestrator instead of holding an Anthropic API
+key, so generation uses the **Claude subscription** on the app VM (no per-token cost).
+
+- **Wire**: `POST {ORCHESTRATOR_URL}/v1/generate`, `Authorization: Bearer {ORCHESTRATOR_API_KEY}`.
+  Body `{ "system": "<songwriter prompt>", "prompt": "<request + 'return JSON'>", "model"?: "opus" }`.
+  Response `{ "text": "<JSON {caption, lyrics}>" }` — Muse parses `text` into `{caption, lyrics}`.
+- **Downstream**: orchestrator service `/v1/generate` → session-manager `/v1/generate` (host, :9001, §3) →
+  `claude -p --output-format json --system-prompt … [--model …]` on the app-VM host (subscription login).
+- **Auth**: nginx `location /v1/generate` → `auth_request /auth` (Bearer), same as other `/v1/*` routes.
+- **Endpoints**: Muse `muse/backend/muse_backend/engine/lyricist.py` (`_via_orchestrator`); orchestrator
+  `orchestrator/service/main.py` + `orchestrator/session-manager/main.py` (`/v1/generate`); `orchestrator/nginx/nginx.conf`.
+- **Fallback**: any failure → Muse's local template lyric engine, so the song still generates.
+
+Generic by design: `/v1/generate` is a plain `{prompt, system?, model?} → {text}` completion, reusable by
+other apps that want subscription-backed text. Muse-side docs: `muse/docs/api.md` §env + `muse/docs/architecture.md` §1.
 
 ---
 
