@@ -29,7 +29,7 @@ Studij PWA fork deferred); **D2 hybrid** — the agent owns the KB in Google Dri
 via MCP *and* `meeting-service` owns transcripts + the cross-meeting ledger; **D3**
 all four tools wired. Not yet done (needs approval — edits protected deploy
 configs): the engine **profile**, nginx `location /v1/meeting/`, and the compose
-service. Snippets in [`../meeting-service/README.md`](../meeting-service/README.md)
+service. Snippets in [`../apps/meeting/meeting-service/README.md`](../apps/meeting/meeting-service/README.md)
 § "Deploying into the super-app".
 
 ## TL;DR

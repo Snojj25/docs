@@ -37,7 +37,7 @@ claude-superapp/
 **Operator** (you need to keep the system running)
 1. [`architecture-overview.md`](architecture-overview.md) — get the map in your head.
 2. [`deployment.md`](deployment.md) — the deploy flow.
-3. [`../orchestrator/docs/runbook.md`](../orchestrator/docs/runbook.md) — the most useful runbook in the repo set.
+3. [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md) — the most useful runbook in the repo set.
 
 **App developer** (you're touching server-side code)
 1. [`architecture-overview.md`](architecture-overview.md) §§ "Data flows" and "Per-user session model".
@@ -45,13 +45,13 @@ claude-superapp/
 3. The relevant repo's `docs/architecture.md` and `docs/api-reference.md`.
 
 **Voice/audio developer** (Whisper, OmniVoice, Kokoro, Piper)
-1. [`../voice-agent/docs/architecture.md`](../voice-agent/docs/architecture.md)
-2. [`../TTS-service/docs/architecture.md`](../TTS-service/docs/architecture.md) — the fallback layer.
+1. [`../core/voice-agent/docs/architecture.md`](../core/voice-agent/docs/architecture.md)
+2. [`../tooling/TTS-service/docs/architecture.md`](../tooling/TTS-service/docs/architecture.md) — the fallback layer.
 3. [`api-contracts.md`](api-contracts.md) § "orchestrator ↔ tts-service" and § "tts-service ↔ voice VM".
 
 **Android developer**
-1. [`../Claude-Auto/docs/architecture.md`](../Claude-Auto/docs/architecture.md)
-2. [`../orchestrator/docs/api-reference.md`](../orchestrator/docs/api-reference.md) — the only API surface the Android app sees.
+1. [`../apps/Claude-Auto/docs/architecture.md`](../apps/Claude-Auto/docs/architecture.md)
+2. [`../core/orchestrator/docs/api-reference.md`](../core/orchestrator/docs/api-reference.md) — the only API surface the Android app sees.
 
 ## Local dev story
 
@@ -72,7 +72,7 @@ To run the full stack locally you need a GCP project — there is no docker-comp
 
 ## First-time GCP setup
 
-See [`deployment.md`](deployment.md) for the end-to-end walkthrough. The short version: provision the App VM via `make setup` from `orchestrator/` (which invokes `setup-vm.sh` from this directory on the VM), then provision the Voice VM via `make deploy` from `voice-agent/`. Secrets generation is in [`../orchestrator/docs/runbook.md`](../orchestrator/docs/runbook.md).
+See [`deployment.md`](deployment.md) for the end-to-end walkthrough. The short version: provision the App VM via `make setup` from `orchestrator/` (which invokes `setup-vm.sh` from this directory on the VM), then provision the Voice VM via `make deploy` from `voice-agent/`. Secrets generation is in [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md).
 
 ## The CLAUDE.md doc-sync rules
 

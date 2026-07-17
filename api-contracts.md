@@ -8,7 +8,7 @@ Every wire contract in the super-app that spans more than one repo. Per-repo int
 
 ## 1. Client → orchestrator (HTTPS + Bearer)
 
-Every external client (Android `Claude-Auto`, curl, `make talk`, the web UI) talks to the orchestrator over `https://<APP_VM>/...` with `Authorization: Bearer ${APP_API_TOKEN}`. nginx fronts the orchestrator container; `/auth/verify` is the auth delegate. Full request/response shapes in [`../orchestrator/docs/api-reference.md`](../orchestrator/docs/api-reference.md).
+Every external client (Android `Claude-Auto`, curl, `make talk`, the web UI) talks to the orchestrator over `https://<APP_VM>/...` with `Authorization: Bearer ${APP_API_TOKEN}`. nginx fronts the orchestrator container; `/auth/verify` is the auth delegate. Full request/response shapes in [`../core/orchestrator/docs/api-reference.md`](../core/orchestrator/docs/api-reference.md).
 
 **Voice (async submit + poll):**
 - `POST /v1/voice/converse` (multipart: WAV + `session_id`) → `202 {job_id}`
@@ -60,7 +60,7 @@ Every external client (Android `Claude-Auto`, curl, `make talk`, the web UI) tal
 **Status:**
 - `GET /health` (no auth), `GET /api/status`, `GET /api/conversations`, `GET /api/debug/audio-files`
 
-The Android client (`Claude-Auto`) uses every one of these except `/v1/narrate` and `/proxy/audio/`. See [`../Claude-Auto/docs/architecture.md`](../Claude-Auto/docs/architecture.md) § "Server side".
+The Android client (`Claude-Auto`) uses every one of these except `/v1/narrate` and `/proxy/audio/`. See [`../apps/Claude-Auto/docs/architecture.md`](../apps/Claude-Auto/docs/architecture.md) § "Server side".
 
 ---
 
@@ -87,7 +87,7 @@ GET /voice/{request_id}
 
 `response` is the text from Claude's `voice_reply` MCP tool. `metadata` is whatever optional structured envelope Claude attached (study mode, citations, concept slug, session state). Completed entries live in voice-channel's in-memory TTL store for 5 minutes.
 
-There is **no auth** on voice-channel — it's localhost-only. See [`../voice-channel/docs/api-reference.md`](../voice-channel/docs/api-reference.md) for the wire-level details. The orchestrator-side function is `service/main.py::_voice_channel_request`; URL selection is `_voice_url_for_session`.
+There is **no auth** on voice-channel — it's localhost-only. See [`../core/voice-channel/docs/api-reference.md`](../core/voice-channel/docs/api-reference.md) for the wire-level details. The orchestrator-side function is `service/main.py::_voice_channel_request`; URL selection is `_voice_url_for_session`.
 
 ---
 
@@ -112,7 +112,7 @@ session-manager is a FastAPI host process on `http://host.docker.internal:9001` 
 | DELETE | `/api/repos/{id}` | delete (refuses if any session linked) |
 | POST | `/v1/generate` | one-shot `claude -p` (Claude subscription) → `{text}`; body `{prompt, system?, model?}`. Backs the orchestrator's public `/v1/generate` (§14) |
 
-See [`../orchestrator/docs/api-reference.md`](../orchestrator/docs/api-reference.md) § "Session-manager API".
+See [`../core/orchestrator/docs/api-reference.md`](../core/orchestrator/docs/api-reference.md) § "Session-manager API".
 
 ---
 
@@ -128,7 +128,9 @@ Body: {text, voice, speed, format?}
    Header: X-Sample-Rate: <int>
 ```
 
-Orchestrator wraps the raw PCM in a RIFF/WAV header and writes the result to `/data/audio/<conv_id>.wav`. Configurable via env: `TTS_SERVICE_URL` (default `http://tts-service:8000`), `TTS_VOICE` (default `en_GB-cori-high`; `fable` in compose), `TTS_SPEED`. Full spec: [`../TTS-service/docs/api-reference.md`](../TTS-service/docs/api-reference.md).
+Orchestrator wraps the raw PCM in a RIFF/WAV header and writes the result to `/data/audio/<conv_id>.wav`. Configurable via env: `TTS_SERVICE_URL` (default `http://tts-service:8000`), `TTS_VOICE` (default `en_GB-cori-high`; `fable` in compose), `TTS_SPEED`. Full spec: [`../tooling/TTS-service/docs/api-reference.md`](../tooling/TTS-service/docs/api-reference.md).
+
+> **Conditional contract:** this Piper path is used **only when `TTS_BASE_URL` is unset**. When `TTS_BASE_URL` is set, voice-reply TTS goes straight to `${TTS_BASE_URL}/v1/audio/speech` (OpenAI-compatible, returns WAV) and tts-service is bypassed entirely. `TTS_BASE_URL` is orchestrator-only — see [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md) §1.
 
 The tts-service callback to the orchestrator for markdown narration:
 
@@ -157,9 +159,9 @@ The orchestrator calls the Voice VM directly over the internal GCP network. **No
 
 STT input: any ffmpeg-decodable, up to 50 MB, resampled to 16 kHz mono. TTS output: WAV/FLAC/Opus, 24 kHz mono.
 
-Speech-to-text model is selected per-request by quality tier (`fast` → `Systran/faster-whisper-small`; `accurate` → `deepdml/faster-whisper-large-v3-turbo-ct2`; `max` → `Systran/faster-whisper-large-v3`). Default tier is `STT_DEFAULT_TIER` (default `accurate`). The `fast` and `accurate` models are warmed into VRAM at boot; `max` is on-demand. Full spec: [`../voice-agent/docs/api-reference.md`](../voice-agent/docs/api-reference.md).
+Speech-to-text model is selected per-request by quality tier (`fast` → `Systran/faster-whisper-small`; `accurate` → `deepdml/faster-whisper-large-v3-turbo-ct2`; `max` → `Systran/faster-whisper-large-v3`). Default tier is `STT_DEFAULT_TIER` (default `accurate`). The `fast` and `accurate` models are warmed into VRAM at boot; `max` is on-demand. Full spec: [`../core/voice-agent/docs/api-reference.md`](../core/voice-agent/docs/api-reference.md).
 
-> Gotcha: `voice-agent/.env.example` defines `VOICE_API_KEY`, but `voice-agent/src/client.py` reads `API_KEY` and falls back to `"test-key"` if unset. Keep both env names in sync. Cited in [`../voice-agent/docs/runbook.md`](../voice-agent/docs/runbook.md).
+> Gotcha: `voice-agent/.env.example` defines `VOICE_API_KEY`, but `voice-agent/src/client.py` reads `API_KEY` and falls back to `"test-key"` if unset. Keep both env names in sync. Cited in [`../core/voice-agent/docs/runbook.md`](../core/voice-agent/docs/runbook.md).
 
 ---
 
@@ -174,7 +176,7 @@ Body: {input, voice, format, ...}
    (tts-service strips WAV header internally before re-streaming raw PCM.)
 ```
 
-When `TTS_BACKEND=piper`, no Voice VM call — Piper ONNX runs locally. There is **no automatic runtime failover** between backends — flipping requires an env-var change + restart. See [`../TTS-service/docs/runbook.md`](../TTS-service/docs/runbook.md).
+When `TTS_BACKEND=piper`, no Voice VM call — Piper ONNX runs locally. There is **no automatic runtime failover** between backends — flipping requires an env-var change + restart. See [`../tooling/TTS-service/docs/runbook.md`](../tooling/TTS-service/docs/runbook.md).
 
 ---
 
@@ -184,7 +186,7 @@ session-manager spawns Claude Code via tmux. The contract:
 
 **Session naming:** `session-<N>` where `N = sessions.id` (DB primary key). Hardcoded in `session-manager/main.py:142,352` and in `scripts/capture-session-id.sh:12` (regex `^session-([0-9]+)$`).
 
-**The default bot session does NOT follow this naming** — it's named `agent` (legacy). As a result, the `.session-id` capture hook never fires on the default session, and its history is lost on restart. See [`../claude-code-bot/docs/api-reference.md`](../claude-code-bot/docs/api-reference.md).
+**The default bot session does NOT follow this naming** — it's named `agent` (legacy). As a result, the `.session-id` capture hook never fires on the default session, and its history is lost on restart. See [`../core/claude-code-bot/docs/api-reference.md`](../core/claude-code-bot/docs/api-reference.md).
 
 **Spawn command** (built by session-manager):
 ```
@@ -199,7 +201,7 @@ tmux new-session -d -s session-<id> -c <worktree_path> -e VOICE_CHANNEL_PORT=<po
 
 **Capture-on-stop:** a SessionStart hook (`scripts/capture-session-id.sh`) writes `/data/sessions/session-<N>/.session-id` whenever Claude reports its session id. On stop, session-manager reads this file and stores it in `sessions.claude_session_id` for `--resume` on the next activate.
 
-For per-component schema (env vars Claude receives, hook locations, `--remote-control` semantics), see [`../claude-code-bot/docs/architecture.md`](../claude-code-bot/docs/architecture.md) and [`../orchestrator/docs/architecture.md`](../orchestrator/docs/architecture.md) § "Per-user Claude Code instance lifecycle".
+For per-component schema (env vars Claude receives, hook locations, `--remote-control` semantics), see [`../core/claude-code-bot/docs/architecture.md`](../core/claude-code-bot/docs/architecture.md) and [`../core/orchestrator/docs/architecture.md`](../core/orchestrator/docs/architecture.md) § "Per-user Claude Code instance lifecycle".
 
 ---
 
@@ -214,7 +216,7 @@ curl -X POST http://localhost:9001/api/sessions/<default_id>/activate
 
 This delegates lifecycle ownership (tmux naming, claude argv, voice port allocation, prompt acceptance, DB state) to session-manager while keeping the systemd boundary in claude-code-bot.
 
-A separate `health-check.sh` (system cron) re-activates any session that DB says is `active` but `tmux has-session` denies. See [`../claude-code-bot/docs/api-reference.md`](../claude-code-bot/docs/api-reference.md) § "Service interactions".
+A separate `health-check.sh` (system cron) re-activates any session that DB says is `active` but `tmux has-session` denies. See [`../core/claude-code-bot/docs/api-reference.md`](../core/claude-code-bot/docs/api-reference.md) § "Service interactions".
 
 ---
 
@@ -232,7 +234,7 @@ Schema highlights:
 - `conversations(id, session_id, ...)` + `messages(id, conversation_id, ...)`
 - `files(file_id, session_id, path, mime, ...)`
 
-Full schema: [`../orchestrator/docs/architecture.md`](../orchestrator/docs/architecture.md) § "SQLite schema". Both writers must agree on column names and the `allocate_voice_port` semantics (atomic, lowest-free in `[VOICE_PORT_MIN, VOICE_PORT_MAX]`).
+Full schema: [`../core/orchestrator/docs/architecture.md`](../core/orchestrator/docs/architecture.md) § "SQLite schema". Both writers must agree on column names and the `allocate_voice_port` semantics (atomic, lowest-free in `[VOICE_PORT_MIN, VOICE_PORT_MAX]`).
 
 When you change the schema, you must update **`orchestrator/docs/architecture.md` AND `orchestrator/docs/api-reference.md`** in the same PR (this is in the orchestrator's CLAUDE.md doc-sync rules), and run both services on the new code simultaneously — there is no online migration story.
 
@@ -310,9 +312,9 @@ For exhaustive per-service env documentation, see each repo's `docs/runbook.md`.
 
 **Internal localhost traffic is unauthenticated.** orchestrator → voice-channel and orchestrator → session-manager rely on the kernel boundary of the App VM. If you ever expose port 9000, 9001, or 9100-9199 outside localhost, you must add auth.
 
-**Internal cross-VM traffic is HTTP + Bearer, no TLS.** App VM → Voice VM relies on the GCP firewall pinning ingress to the internal IP. Misconfigure the firewall → `VOICE_API_KEY` goes in cleartext on the network. See [`../voice-agent/docs/runbook.md`](../voice-agent/docs/runbook.md).
+**Internal cross-VM traffic is HTTP + Bearer, no TLS.** App VM → Voice VM relies on the GCP firewall pinning ingress to the internal IP. Misconfigure the firewall → `VOICE_API_KEY` goes in cleartext on the network. See [`../core/voice-agent/docs/runbook.md`](../core/voice-agent/docs/runbook.md).
 
-**TTS-service has no auth on any endpoint.** It is inside the App VM private network, but `WS /v1/tts/web` has a path-traversal risk in `_read_local_file`. Don't expose `/v1/tts/` outside the App VM until both are addressed. See [`../TTS-service/docs/api-reference.md`](../TTS-service/docs/api-reference.md).
+**TTS-service has no auth on any endpoint.** It is inside the App VM private network, but `WS /v1/tts/web` has a path-traversal risk in `_read_local_file`. Don't expose `/v1/tts/` outside the App VM until both are addressed. See [`../tooling/TTS-service/docs/api-reference.md`](../tooling/TTS-service/docs/api-reference.md).
 
 ---
 
@@ -321,13 +323,13 @@ For exhaustive per-service env documentation, see each repo's `docs/runbook.md`.
 > **Status: built, NOT yet wired.** Both repos are complete and tested; the
 > orchestrator-side glue (nginx `location /v1/meeting/`, compose service, engine
 > profile) is documented but **not applied** — it edits protected deploy configs
-> and awaits owner approval. See [`../meeting-service/README.md`](../meeting-service/README.md)
+> and awaits owner approval. See [`../apps/meeting/meeting-service/README.md`](../apps/meeting/meeting-service/README.md)
 > § "Deploying into the super-app".
 
 **13a. Web/PWA client → meeting-service** (HTTPS + Bearer, same-origin `/v1/meeting/*`).
 Same pattern as Studij → study-service: the browser calls same-origin `/v1/*`; a
 proxy (nginx prod) injects the Bearer. Routes are listed in
-[`../meeting-service/README.md`](../meeting-service/README.md) § "HTTP API".
+[`../apps/meeting/meeting-service/README.md`](../apps/meeting/meeting-service/README.md) § "HTTP API".
 Unified turn: `POST /v1/meeting/turn` (multipart `audio`|`text`) → **202 job_id**
 → poll `GET /v1/meeting/turn/{job_id}`. Plus session CRUD, the `/v1/meeting/actions`
 ledger, and `/v1/meeting/accounts`.
@@ -365,7 +367,7 @@ its `actions` ledger (kinds task/draft/event; draft `body` → `mailto:` in the
 client), and stamps `account` onto the session. It also injects a `<context>`
 digest (accounts + recent notes + open follow-ups) **before** each turn so the
 agent grounds brief/recall with no tools. This is a contract **between two repos**
-— change it in [`../meeting-assistant/CLAUDE.md`](../meeting-assistant/CLAUDE.md)
+— change it in [`../apps/meeting/meeting-assistant/CLAUDE.md`](../apps/meeting/meeting-assistant/CLAUDE.md)
 (emitter), `meeting-service/server/meeting.py` (interpreter), and here, together.
 
 **13d. New engine profile** `meeting-assistant` (repo `meeting-assistant`,
@@ -396,6 +398,30 @@ key, so generation uses the **Claude subscription** on the app VM (no per-token 
 
 Generic by design: `/v1/generate` is a plain `{prompt, system?, model?} → {text}` completion, reusable by
 other apps that want subscription-backed text. Muse-side docs: `muse/docs/api.md` §env + `muse/docs/architecture.md` §1.
+
+## 15. muse (song app) ↔ generation-models gateway (song generation + lyric alignment)
+
+Muse's backend drives the super-app GPU model gateway (`generation-models/`) over its
+uniform async job API for two job types:
+
+- **`acestep`** — song generation. `POST /v1/jobs {model:"acestep", params:{caption, lyrics, duration, ...}}`
+  → poll `GET /v1/jobs/{id}` → download the WAV (`output_uris`, or the media broker).
+- **`align`** — karaoke lyric alignment. After an acestep song finishes, Muse backfills
+  per-line `start_s`/`end_s` by `POST /v1/jobs {model:"align", params:{lyrics, duration_s}, input_files:["song.wav"]}`,
+  `PUT`-uploading the finished WAV to the returned `input_upload_urls["song.wav"]`, polling to `done`,
+  then fetching `alignment.json` via the media broker. The align job runs Demucs vocal isolation +
+  wav2vec2 (`MMS_FA`) forced alignment of the **known** lyric text (not ASR) and returns
+  `{lines:[{start_s, end_s, text, section, words:[]}]}` — the same shape as Muse's `lyric_lines`.
+
+- **Wire**: `POST {MODEL_API_URL}/v1/jobs` (auth `X-API-Key: {MODEL_API_KEY}`), poll, media-broker download.
+  Same contract for both job types; only `model`/`params`/`input_files` differ.
+- **Auth**: single shared `X-API-Key` (a Muse **backend** secret, never shipped to the apps).
+- **Endpoints**: Muse `muse/backend/muse_backend/engine/acestep.py` + `muse/backend/muse_backend/engine/align.py`;
+  gateway `generation-models/API.md` (§acestep, §align) + `generation-models/models.yaml`.
+- **Fallback**: any `align` failure (gateway has no `align` model, timeout, job `failed`) → Muse keeps the
+  untimed lyrics; songs still generate. Toggle with `MUSE_ALIGN=auto|off`.
+- **Source-of-truth**: the gateway contract is `generation-models/API.md`; this section is the cross-repo
+  pointer. Muse-side docs: `muse/docs/api.md` §env + `muse/docs/architecture.md` §1.
 
 ---
 
