@@ -148,6 +148,8 @@ tts-service uses 180-second timeout for this call; on failure falls back to verb
 
 The orchestrator calls the Voice VM directly over the internal GCP network. **No TLS** — auth is `Authorization: Bearer ${VOICE_API_KEY}` only. Endpoint base: `http://${VOICE_VM_INTERNAL_IP}:8000`.
 
+> **Override:** `STT_BASE_URL` (STT) and `TTS_BASE_URL` (TTS `/v1/audio/speech`) replace this base per-direction when set — the two directions may point at different hosts/ports (e.g. parakeet `:8100` + OmniVoice `:8200`). These are orchestrator-only env vars (see [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md) §1). The table below still describes the wire shape; only the base URL changes.
+
 | Method | Path | Backend container |
 |---|---|---|
 | POST | `/v1/audio/transcriptions` | speaches (Whisper `small`, CT2 float16) |
@@ -276,7 +278,7 @@ Vars that more than one service reads. Per-service-only vars are documented in e
 | `VOICE_CHANNEL_URL` | orchestrator | `http://localhost:9000` | Fallback only — per-session port from DB takes precedence. |
 | `VOICE_CHANNEL_TIMEOUT` | voice-channel (in-memory TTL), session-manager (health wait, 20 s) | 120000 ms (voice-channel) / 20 s (session-manager) | Two different things, similar names. |
 | `SESSION_MANAGER_URL` | orchestrator, claude-code-bot | `http://localhost:9001` | |
-| `TTS_SERVICE_URL` | orchestrator | `http://localhost:8000` | In Compose, name resolves to `http://tts-service:8000`. |
+| `TTS_SERVICE_URL` | orchestrator | `http://localhost:8000` | In Compose, name resolves to `http://tts-service:8000`. **Legacy/Piper path** — used only when the orchestrator-only `TTS_BASE_URL` is unset (when set, voice-reply TTS goes to `${TTS_BASE_URL}/v1/audio/speech` and this is bypassed). `STT_BASE_URL`/`TTS_BASE_URL` are orchestrator-only and documented in that repo's runbook §1, not here. |
 | `TTS_VOICE`, `TTS_SPEED` | orchestrator (defaults for TTS calls) | `en_GB-cori-high` / `1.0` | tts-service may override via per-request body. |
 | `TTS_BACKEND` | tts-service | `piper` (local), `omnivoice` (prod) | Determines whether Voice VM is called. |
 | `STT_MODEL_FAST` | orchestrator | `Systran/faster-whisper-small` | Whisper model for the `fast` quality tier; warmed at VM boot. |
