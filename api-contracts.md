@@ -85,7 +85,7 @@ GET /voice/{request_id}
 → {status: pending|completed|error, response?, metadata?, elapsed_ms}
 ```
 
-`response` is the text from Claude's `voice_reply` MCP tool. `metadata` is whatever optional structured envelope Claude attached (study mode, citations, concept slug, session state). Completed entries live in voice-channel's in-memory TTL store for 5 minutes.
+`response` is the text from Claude's `voice_reply` MCP tool. `metadata` is the **opaque per-app turn envelope** Claude attached, forwarded **verbatim** — voice-channel does not interpret it (the app backend is its sole reader). Claude populates `voice_reply`'s `metadata` object with its app's fields: `study/v1` (mode, citations, current_concept, session_state — also accepted as legacy top-level args) or `meeting/v1` (intent, account, note, actions_created, drafts_created, events_created, pending_confirmation, session_state). Completed entries live in voice-channel's in-memory TTL store for 5 minutes.
 
 There is **no auth** on voice-channel — it's localhost-only. See [`../core/voice-channel/docs/api-reference.md`](../core/voice-channel/docs/api-reference.md) for the wire-level details. The orchestrator-side function is `service/main.py::_voice_channel_request`; URL selection is `_voice_url_for_session`.
 
