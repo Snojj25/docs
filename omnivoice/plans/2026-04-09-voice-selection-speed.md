@@ -598,8 +598,8 @@ Run from the local machine against the voice-VM:
 ```bash
 for voice in fable shimmer echo onyx; do
   echo "Testing voice: $voice"
-  curl -s -X POST http://35.193.203.109:8000/v1/audio/speech \
-    -H "Authorization: Bearer ca59b4982ad4e0d4f63ec7bc67db8598" \
+  curl -s -X POST http://<VOICE_VM_INTERNAL_IP>:8000/v1/audio/speech \
+    -H "Authorization: Bearer $VOICE_API_KEY" \
     -H "Content-Type: application/json" \
     -d "{\"model\":\"omnivoice\",\"voice\":\"$voice\",\"input\":\"Hello, this is a test of the $voice voice.\",\"response_format\":\"wav\"}" \
     -o "$TMPDIR/test_${voice}.wav" && echo "OK: $(wc -c < "$TMPDIR/test_${voice}.wav") bytes" || echo "FAILED"
@@ -611,8 +611,8 @@ Expected: 4 WAV files, each with different voice characteristics.
 - [ ] **Step 2: Test speed parameter**
 
 ```bash
-curl -s -X POST http://35.193.203.109:8000/v1/audio/speech \
-  -H "Authorization: Bearer ca59b4982ad4e0d4f63ec7bc67db8598" \
+curl -s -X POST http://<VOICE_VM_INTERNAL_IP>:8000/v1/audio/speech \
+  -H "Authorization: Bearer $VOICE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"omnivoice","voice":"fable","input":"Testing speed control at one point five x.","response_format":"wav","speed":1.5}' \
   -o "$TMPDIR/test_speed.wav" && afplay "$TMPDIR/test_speed.wav"

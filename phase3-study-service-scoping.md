@@ -1,7 +1,7 @@
 # Phase 3 Scoping: Extract `study-service`
 
-> **Status:** Scoping (design only — no code moved)
-> **Date:** 2026-07-01
+> **Status:** Built + tested locally, not yet cut over (nginx still routes study to the orchestrator).
+> **Date:** 2026-07-01 (updated 2026-07-22)
 > **Parent:** [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) §4 Phase 3, §5
 > **Prereq:** Phase 2 complete — the gateway exposes `/v1/agent/turn` and sessions are profile-typed.
 

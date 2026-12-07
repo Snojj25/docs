@@ -11,7 +11,7 @@ This document is the cross-cutting deploy guide. It does not duplicate per-repo 
 - A GCP project with billing enabled. Default project name used throughout this repo: `flare-network-sandbox`. Override via `PROJECT=` in the top-level `Makefile` or in your repo `.env`s.
 - `gcloud` CLI authenticated as a user with `Compute Admin`, `Service Account User`, and IAM permission to create instance metadata.
 - Region/zone: default is `us-central1` / `us-central1-a`. Override via `GCP_REGION` / `GCP_ZONE`.
-- A GCS or local copy of GitHub deploy keys for the eight repos (so the App VM can `git pull` them). The exact mechanism is in [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md) § "First-time setup".
+- A GCS or local copy of GitHub deploy keys for the repos (so the App VM can `git pull` them). The exact mechanism is in [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md) § "First-time setup".
 - Optional: a Telegram bot token for `claude-code-bot` (create via `@BotFather`).
 
 ---
@@ -28,22 +28,22 @@ From the **top-level** `claude-superapp/` directory:
 make setup
 ```
 
-This `scp`s `setup-vm.sh` to the App VM (creating it implicitly via gcloud if missing) and runs it. The script clones the eight repos under `/opt/superapp/`, installs Docker + Bun + tmux + Python venvs, installs the systemd unit files from `orchestrator/deploy/app-vm/systemd/`, and creates the `/data/` directory tree.
+This `scp`s `setup-vm.sh` to the App VM (creating it implicitly via gcloud if missing) and runs it. The script clones the core repos (orchestrator + voice-channel) under `/opt/superapp/`, installs Docker + Bun + tmux + Python venvs, installs the systemd unit files from `orchestrator/deploy/app-vm/systemd/`, and creates the `/data/` directory tree. Additional repos (TTS-service, claude-code-bot, study-assistant, etc.) are cloned manually or via the orchestrator's `scripts/clone-all.sh` on the VM.
 
-Then, from `orchestrator/`:
+Then, from `core/orchestrator/`:
 
 ```bash
-cd orchestrator && make deploy
+cd core/orchestrator && make deploy
 ```
 
 This generates `APP_API_TOKEN` once (idempotent — written to GCE instance metadata `app-api-token`), pulls the latest code, builds the Docker images, and starts `nginx + orchestrator + tts-service` via `docker compose up -d --build`, plus enables and starts the host systemd units (`session-manager.service`, `claude-code-bot.service`). Full procedure: [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md) § "Deployment".
 
 ### 2. Voice VM
 
-From `voice-agent/`:
+From `core/voice-agent/`:
 
 ```bash
-cd voice-agent && make deploy
+cd core/voice-agent && make deploy
 ```
 
 This provisions the Voice VM (`n1-standard-4` + NVIDIA T4 + CUDA 12.4) via gcloud, copies the deploy bundle, installs the NVIDIA Container Toolkit, and starts `nginx + speaches + omnivoice` via `docker compose up -d`. Use `make deploy-internal` (or `make deploy --internal-only` depending on Makefile version) if you want the VM exposed only to the App VM via internal firewall — this is the recommended default. Full procedure: [`../core/voice-agent/docs/runbook.md`](../core/voice-agent/docs/runbook.md).
@@ -73,7 +73,7 @@ For the auth/secrets matrix (who has each, why), see [`api-contracts.md`](api-co
 After both VMs exist and both `.env`s are populated:
 
 ```bash
-cd orchestrator && make deploy
+cd core/orchestrator && make deploy
 ```
 
 This runs `scripts/deploy.sh` on the App VM, which:
@@ -94,7 +94,7 @@ You should see `Orchestrator: ok`, `Voice channel: ok`, `Session manager: ok`, `
 
 ## Day-2 ops
 
-All from `orchestrator/` unless noted:
+All from `core/orchestrator/` unless noted:
 
 | Task | Command |
 |---|---|
@@ -112,7 +112,7 @@ All from `orchestrator/` unless noted:
 | SSH to App VM | `make ssh-app` (or top-level `make ssh`) |
 | SSH to Voice VM | `make ssh-voice` |
 
-Voice VM lifecycle (run from `orchestrator/`):
+Voice VM lifecycle (run from `core/orchestrator/`):
 
 ```bash
 make start-voice
@@ -168,7 +168,7 @@ If `make stop-voice` is used (graceful stop, not preemption), no in-flight reque
 There is no formal release process. Rollback = `git reset --hard <prev-sha>` in the affected repo on the App VM, then redeploy. The App VM clones each repo to `/opt/superapp/<repo>/` with `main` checked out; the deploy scripts always `git pull --ff-only origin main`. To pin to an older commit:
 
 ```bash
-gcloud compute ssh tee-testing-agent --tunnel-through-iap -- 'cd /opt/superapp/<repo> && git fetch && git reset --hard <sha>' && cd orchestrator && make deploy-<component>
+gcloud compute ssh tee-testing-agent --tunnel-through-iap -- 'cd /opt/superapp/<repo> && git fetch && git reset --hard <sha>' && cd core/orchestrator && make deploy-<component>
 ```
 
 Per-component rollback:
@@ -178,7 +178,7 @@ Per-component rollback:
 - **voice-channel** code → `make deploy-voice-channel`. Then restart claude-code-bot to refork the MCP child: `sudo systemctl restart claude-code-bot.service`.
 - **session-manager** code → `make deploy-session-manager`. Per-user sessions reconcile on startup (orphans marked stopped, ports released).
 - **claude-code-bot** code → `make deploy-bot`.
-- **voice-agent** code → from `voice-agent/` directory: `cd voice-agent && make deploy`. Tears the GPU containers; first request reloads models.
+- **voice-agent** code → from `core/voice-agent/` directory: `cd core/voice-agent && make deploy`. Tears the GPU containers; first request reloads models.
 - **Android (Claude-Auto)** → build a new APK/AAB; the server stays the same. Server URL is configurable via the in-app `server_host` SharedPreference.
 
 The repos each track their own `main`; there is no top-level "release" tag.

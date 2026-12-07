@@ -4,7 +4,7 @@ The Claude Code Super App turns a car (or any speech-first surface) into a Claud
 
 This page is the cross-repo map. Each section is one paragraph and a link — depth lives in each repo's `docs/`.
 
-> **Where this is heading:** [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) (proposed) reframes the orchestrator as a use-case-agnostic **Agent Gateway** and pulls Studij out into its own repo/service, so new apps plug into the same lower layers without touching the hub.
+> **Where this is heading:** [`agent-gateway-and-app-separation.md`](agent-gateway-and-app-separation.md) reframes the orchestrator as a use-case-agnostic **Agent Gateway** and pulls Studij out into its own repo/service, so new apps plug into the same lower layers without touching the hub. Phases 0–2 have landed (generic `/v1/agent/turn` + agent profiles). The **meeting assistant** (voice-first field-sales copilot) is the first app built on this pattern — see [`meeting-assistant-plan.md`](meeting-assistant-plan.md). Phase 3 (study-service extraction) is built but not yet cut over.
 
 ---
 
@@ -100,6 +100,14 @@ Protocols:
 
 **study-service** is the Studij backend, extracted from the orchestrator (Phase 3). A FastAPI container on the App VM (port 8081, **profile-gated**) that owns the Studij product surface — `/v1/study/*` (session lifecycle, turns, per-turn audio, FSRS progress) and `/v1/ingest/*` (PDF upload) — plus its own `study.db` and transcript store. For the one thing it can't do itself, the agent LLM hop, it calls the orchestrator's `/v1/agent/turn` (STT via the gateway proxy, TTS local against tts-service). **Built + tested but not yet cut over:** nginx still routes `/v1/study` to the orchestrator; the study agent's skills/notes/FSRS state live in [`study-assistant`](../apps/studij/study-assistant/README.md). Deep dive: [`../apps/studij/study-service/README.md`](../apps/studij/study-service/README.md) + [`phase3-study-service-scoping.md`](phase3-study-service-scoping.md).
 
+**meeting-service** is the meeting assistant backend, the first app built on the Agent Gateway pattern. A FastAPI service (port 8082) that owns `/v1/meeting/*` — sessions, STT→agent→TTS turns, transcripts, and a cross-meeting **follow-up ledger** derived from the `meeting/v1` envelope (`/v1/meeting/actions`, `/v1/meeting/accounts`). Calls the orchestrator's `/v1/agent/turn` for the agent hop; does its own TTS against tts-service. Google OAuth (HMAC session cookie) scopes data per user. **New — built + tested locally, not yet wired** (needs the engine profile, nginx `location /v1/meeting/`, and the compose service). Deep dive: [`../apps/meeting/meeting-service/README.md`](../apps/meeting/meeting-service/README.md) + [`meeting-assistant-plan.md`](meeting-assistant-plan.md).
+
+**meeting-assistant** is the meeting agent brain — a `CLAUDE.md` persona (sales-copilot grounding discipline, outbound-action safety) plus five `.claude/skills/` (brief-meeting, capture-meeting, extract-actions, draft-followup, recall) and a Google Workspace MCP config. Emits the `meeting/v1` metadata envelope that meeting-service interprets. A pluggable profile on the Agent Gateway; **zero core changes** required. Deep dive: [`../apps/meeting/meeting-assistant/README.md`](../apps/meeting/meeting-assistant/README.md).
+
+**meeting-car** provides in-car voice surfaces (Android Auto + iOS CarPlay) for the meeting assistant — a thin voice client of `meeting-service`. **New.** Deep dive: [`../apps/meeting/meeting-car/docs/architecture.md`](../apps/meeting/meeting-car/docs/architecture.md).
+
+**muse** is a generative music app — "describe a song, hear it seconds later." Spotify-style UI with Android + iOS clients and a FastAPI backend. **Standalone — does not touch the voice/Claude-Code core.** Deep dive: [`../apps/muse/README.md`](../apps/muse/README.md).
+
 ---
 
 ## Major data flows
@@ -161,7 +169,7 @@ Two GCE VMs in one project, one region, one zone (`us-central1-a` by default):
 
 | VM | Machine type | Always on? | What runs on it |
 |---|---|---|---|
-| App VM (`tee-testing-agent` / `superapp-core`) | `e2-standard-2`, CPU | Yes | nginx + orchestrator + tts-service (Docker Compose) · **study-service** (Docker, profile-gated `study`, port 8081 — Phase 3 Studij backend, stood up but not yet cut over) · session-manager + claude-code-bot (systemd host) · voice-channel (child of claude-code-bot) · SQLite + filesystem state under `/data/` |
+| App VM (`tee-testing-agent` / `superapp-core`) | `e2-standard-2`, CPU | Yes | nginx + orchestrator + tts-service (Docker Compose) · **study-service** (Docker, profile-gated `study`, port 8081 — Phase 3 Studij backend, stood up but not yet cut over) · **meeting-service** (port 8082 — built + tested, not yet wired) · session-manager + claude-code-bot (systemd host) · voice-channel (child of claude-code-bot) · SQLite + filesystem state under `/data/` |
 | Voice VM (`tee-agent-extensions`) | `n1-standard-4` + NVIDIA T4 | No (scale-to-zero) | speaches + omnivoice + nginx (Docker Compose) |
 
 Exposed ports:

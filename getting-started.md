@@ -4,21 +4,30 @@ You just cloned `claude-superapp/`. This page orients you. For deeper material, 
 
 ## What you cloned
 
-A monorepo-of-repos. `claude-superapp/` is a parent directory that contains eight independent Git repos. Each repo has its own `README.md`, `CLAUDE.md`, and `docs/` directory. There is no top-level package, no top-level lockfile — only a top-level `Makefile` that wraps a few `gcloud` commands and a `setup-vm.sh` that bootstraps the App VM.
+A monorepo-of-repos. `claude-superapp/` is a parent directory that contains thirteen independent Git repos grouped into three buckets: **`core/`** (the shared platform), **`tooling/`** (supporting engines), and **`apps/`** (end-user products). Each repo has its own `README.md`, `CLAUDE.md`, and (for the older repos) a `docs/` directory. There is no top-level package, no top-level lockfile — only a top-level `Makefile` that wraps a few `gcloud` commands and a `setup-vm.sh` that bootstraps the App VM.
 
 ```
 claude-superapp/
-├── Makefile, setup-vm.sh        ← top-level deploy shims
-├── README.md, CLAUDE.md         ← portal + cross-repo rules
-├── docs/                        ← THIS DIRECTORY — cross-cutting docs only
-├── orchestrator/                ← HTTP hub / Agent Gateway + session-manager + SQLite
-├── voice-channel/               ← MCP bridge (Bun/TS, host process)
-├── voice-agent/                 ← Whisper STT + OmniVoice TTS (GPU VM)
-├── TTS-service/                 ← markdown narration (App VM container)
-├── Claude-Auto/                 ← Android Auto + phone UI (Kotlin)
-├── claude-code-bot/             ← Telegram-driven agent (skills + CLAUDE.md)
-├── study-assistant/             ← Studij study agent (notes + skills) + PWA frontend
-└── study-service/               ← Studij backend (Phase 3, built; not yet cut over)
+├── Makefile, setup-vm.sh, clone-all.sh   ← top-level deploy shims
+├── README.md, CLAUDE.md                  ← portal + cross-repo rules
+├── docs/                                 ← THIS DIRECTORY — cross-cutting docs only
+├── core/                                 ← the platform
+│   ├── orchestrator/                     ← HTTP hub / Agent Gateway + session-manager + SQLite
+│   ├── voice-channel/                    ← MCP bridge (Bun/TS, host process)
+│   ├── voice-agent/                      ← Whisper STT + OmniVoice TTS (GPU VM)
+│   └── claude-code-bot/                  ← Telegram-driven agent (skills + CLAUDE.md)
+├── tooling/
+│   └── TTS-service/                      ← markdown narration (App VM container)
+└── apps/                                 ← end-user products
+    ├── Claude-Auto/                      ← Android Auto + phone UI (Kotlin)
+    ├── muse/                             ← generative music app (standalone)
+    ├── studij/
+    │   ├── study-assistant/              ← Studij study agent (notes + skills) + PWA frontend
+    │   └── study-service/                ← Studij backend (Phase 3, built; not yet cut over)
+    └── meeting/
+        ├── meeting-assistant/            ← meeting agent (persona + skills + Workspace MCP)
+        ├── meeting-service/              ← meeting backend (sessions, transcripts, ledger)
+        └── meeting-car/                  ← in-car voice surfaces (Android Auto + iOS)
 ```
 
 ## What each repo does, in one sentence
@@ -26,11 +35,15 @@ claude-superapp/
 - **orchestrator** — every external client talks to this. Routes voice/text to a tmux'd Claude Code session; now also exposes the use-case-agnostic Agent Gateway (`/v1/agent/turn`).
 - **voice-channel** — sits between the orchestrator (HTTP) and Claude Code (MCP stdio). One Bun process, two transports.
 - **voice-agent** — the GPU VM. Whisper for STT, OmniVoice for TTS.
+- **claude-code-bot** — `claude` running 24/7 in tmux, reading Telegram, doing PR reviews and CI checks.
 - **TTS-service** — pastes a markdown doc, gets a podcast-style narration. Container on the App VM.
 - **Claude-Auto** — the Android app that runs in the car. The whole reason this thing exists.
-- **claude-code-bot** — `claude` running 24/7 in tmux, reading Telegram, doing PR reviews and CI checks.
+- **muse** — generative music app ("describe a song, hear it"). Standalone — does not touch the voice/Claude-Code core.
 - **study-assistant** — the Studij tutor agent (notes + Socratic skills) + the Studij PWA. Study sessions run in worktrees cut from here.
 - **study-service** — the Studij backend (`/v1/study/*` + `/v1/ingest/*`), extracted from the orchestrator; calls the gateway to reach the agent. Built, not yet cut over.
+- **meeting-assistant** — voice meeting-assistant agent: sales-copilot persona + skills (brief/capture/actions/draft/recall) + Google Workspace MCP. A pluggable app on the Agent Gateway. New — not yet wired.
+- **meeting-service** — backend for the meeting assistant. Owns `/v1/meeting/*`, sessions, transcripts, and a cross-meeting follow-up ledger; calls `/v1/agent/turn`. New — built + tested, not yet wired.
+- **meeting-car** — in-car voice surfaces (Android Auto + iOS) for the meeting assistant. New.
 
 ## Where to start, by role
 
@@ -59,12 +72,14 @@ What runs locally and what doesn't:
 
 | Service | Local? | Notes |
 |---|---|---|
-| `orchestrator` | Yes | `docker compose up orchestrator` from `orchestrator/deploy/app-vm/`. Needs `/data` dirs on disk. |
+| `orchestrator` | Yes | `docker compose up orchestrator` from `core/orchestrator/deploy/app-vm/`. Needs `/data` dirs on disk. |
 | `TTS-service` | Yes (Piper backend) | `TTS_BACKEND=piper` runs entirely on CPU. Set `TTS_BACKEND=omnivoice` only if you can reach the Voice VM. |
-| `voice-channel` | Yes | `bun server.ts`. Pure HTTP+MCP, no GPU, no DB. |
+| `voice-channel` | Yes | `bun server.ts` from `core/voice-channel/`. Pure HTTP+MCP, no GPU, no DB. |
 | `voice-agent` | **No** | Needs NVIDIA T4 + CUDA 12.4. Local dev paths bypass STT and use Piper TTS. |
 | `claude-code-bot` | Yes (with caveats) | Needs a Telegram bot token and a tmux that the human can attach to. |
 | `Claude-Auto` | Yes (Android Studio emulator) | Point `server_host` SharedPreference at your local orchestrator. |
+| `study-service` | Yes | FastAPI on `:8081`. Needs the orchestrator's `/v1/agent/turn` reachable. |
+| `meeting-service` | Yes | FastAPI on `:8082`. Needs the orchestrator's `/v1/agent/turn` reachable. |
 
 The common local combo: **orchestrator + voice-channel + Piper-mode TTS-service + an Android-Auto emulator** is enough to round-trip voice locally on a laptop, with no GPU. Whisper-on-CPU is not part of the codebase; STT in local mode is currently unwired (see voice-agent `docs/runbook.md`).
 
@@ -72,7 +87,7 @@ To run the full stack locally you need a GCP project — there is no docker-comp
 
 ## First-time GCP setup
 
-See [`deployment.md`](deployment.md) for the end-to-end walkthrough. The short version: provision the App VM via `make setup` from `orchestrator/` (which invokes `setup-vm.sh` from this directory on the VM), then provision the Voice VM via `make deploy` from `voice-agent/`. Secrets generation is in [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md).
+See [`deployment.md`](deployment.md) for the end-to-end walkthrough. The short version: provision the App VM via `make setup` from the **top-level** `claude-superapp/` directory (which invokes `setup-vm.sh` on the VM), then provision the Voice VM via `make deploy` from `core/voice-agent/`. Secrets generation is in [`../core/orchestrator/docs/runbook.md`](../core/orchestrator/docs/runbook.md).
 
 ## The CLAUDE.md doc-sync rules
 

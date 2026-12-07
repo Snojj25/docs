@@ -1,7 +1,7 @@
 # Design: Agent Gateway + App Separation
 
-> **Status:** Proposed (design only — no code moved yet)
-> **Date:** 2026-07-01
+> **Status:** Phases 0–2 landed (Agent Gateway `/v1/agent/turn` + profiles live, 282 tests green). Phase 3 (study-service extraction) built + tested, not yet cut over.
+> **Date:** 2026-07-01 (updated 2026-07-22)
 > **Decision owner:** @Snojj25
 > **Scope:** cross-repo (orchestrator, session-manager, study-assistant, new `study-service`, Studij PWA, nginx)
 > **Supersedes nothing; extends** [`architecture-overview.md`](architecture-overview.md) and [`api-contracts.md`](api-contracts.md).
